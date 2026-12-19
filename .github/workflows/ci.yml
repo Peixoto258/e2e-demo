@@ -1,35 +1,37 @@
-# Nome exibido para o workflow no GitHub Actions.
+# Define o nome que o GitHub Actions mostra para este workflow.
 name: CI
-# Eventos que iniciam a execução deste workflow.
+# Define os eventos que iniciam o workflow.
 on:
-  # Executa em pushes realizados no repositório.
+  # Inicia o workflow quando há um push no repositório.
   push:
-    # Limita a execução dos pushes à branch main.
+    # Executa para pushes feitos na branch chamada main.
     branches: [main]
-  # Executa quando pull requests são abertas ou atualizadas.
+  # Inicia o workflow quando um pull request é aberto ou atualizado.
   pull_request:
-    # Limita a execução aos pull requests direcionados à branch main.
+    # Considera apenas pull requests cuja branch de destino é main.
     branches: [main]
-  # Permite iniciar o workflow manualmente pelo GitHub.
+  # Também permite iniciar o workflow manualmente pela interface do GitHub.
   workflow_dispatch:
 
-# Lista dos trabalhos que serão executados pelo workflow.
+# Começa a definição dos trabalhos (jobs) deste workflow.
 jobs:
-  # Trabalho chamado unit, responsável pela validação da aplicação.
+  # Identificador do trabalho; "unit" é o nome usado internamente pelo workflow.
   unit:
-    # Executa o trabalho em uma máquina Ubuntu mais recente.
+    # Solicita ao GitHub Actions uma máquina com a versão mais recente do Ubuntu.
     runs-on: ubuntu-latest
-    # Sequência de passos executados neste trabalho.
+    # Lista os passos que o trabalho executa, em ordem.
     steps:
-      # Baixa o código do repositório para o ambiente de execução.
+      # Usa a ação checkout, versão 5, para disponibilizar o código do repositório.
       - uses: actions/checkout@v5
-      # Configura o ambiente Java necessário para o projeto.
+      # Usa a ação setup-java, versão 5, para instalar e configurar Java.
       - uses: actions/setup-java@v5
-        # Usa Java 21 com distribuição Temurin e habilita o cache do Maven.
+        # "with" fornece opções à ação: Temurin é a distribuição Java escolhida.
+        # "java-version" seleciona Java 21; "cache" habilita cache das dependências Maven.
         with: { distribution: temurin, java-version: '21', cache: maven }
-      # Executa testes e outras verificações Maven no projeto em app/pom.xml.
+      # Executa Maven em modo não interativo (-B), usando app/pom.xml como POM (-f),
+      # e solicita a fase verify, que compila e executa as verificações configuradas.
       - run: mvn -B -f app/pom.xml verify
-      # Publica arquivos gerados pelo trabalho como artefatos no GitHub.
+      # Usa a ação upload-artifact, versão 4, para guardar um arquivo produzido pelo job.
       - uses: actions/upload-artifact@v4
-        # Define o nome do artefato e o caminho do arquivo JAR a ser enviado.
+        # "name" define o nome do artefato; "path" indica o JAR que será enviado.
         with: { name: app-jar, path: app/target/app.jar }
