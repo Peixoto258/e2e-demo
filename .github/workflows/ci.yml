@@ -1,0 +1,35 @@
+# Nome exibido para o workflow no GitHub Actions.
+name: CI
+# Eventos que iniciam a execução deste workflow.
+on:
+  # Executa em pushes realizados no repositório.
+  push:
+    # Limita a execução dos pushes à branch main.
+    branches: [main]
+  # Executa quando pull requests são abertas ou atualizadas.
+  pull_request:
+    # Limita a execução aos pull requests direcionados à branch main.
+    branches: [main]
+  # Permite iniciar o workflow manualmente pelo GitHub.
+  workflow_dispatch:
+
+# Lista dos trabalhos que serão executados pelo workflow.
+jobs:
+  # Trabalho chamado unit, responsável pela validação da aplicação.
+  unit:
+    # Executa o trabalho em uma máquina Ubuntu mais recente.
+    runs-on: ubuntu-latest
+    # Sequência de passos executados neste trabalho.
+    steps:
+      # Baixa o código do repositório para o ambiente de execução.
+      - uses: actions/checkout@v5
+      # Configura o ambiente Java necessário para o projeto.
+      - uses: actions/setup-java@v5
+        # Usa Java 21 com distribuição Temurin e habilita o cache do Maven.
+        with: { distribution: temurin, java-version: '21', cache: maven }
+      # Executa testes e outras verificações Maven no projeto em app/pom.xml.
+      - run: mvn -B -f app/pom.xml verify
+      # Publica arquivos gerados pelo trabalho como artefatos no GitHub.
+      - uses: actions/upload-artifact@v4
+        # Define o nome do artefato e o caminho do arquivo JAR a ser enviado.
+        with: { name: app-jar, path: app/target/app.jar }
