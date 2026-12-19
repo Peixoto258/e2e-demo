@@ -16,6 +16,7 @@ public class Tarefa {
     private boolean concluida;
 
     public Tarefa(@NotBlank String titulo) {
+        this.titulo = titulo;
     }
 
     public Tarefa() {
