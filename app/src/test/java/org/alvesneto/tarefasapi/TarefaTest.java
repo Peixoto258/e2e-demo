@@ -16,7 +16,7 @@ public class TarefaTest {
 
     @Test
     void guardaOTitulo() {
-        assertEquals("Errado", new Tarefa("Estudar").getTitulo());
+        assertEquals("Errado", new Tarefa("Errado").getTitulo());
     }
 
 }
