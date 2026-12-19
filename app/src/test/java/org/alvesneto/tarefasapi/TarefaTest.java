@@ -13,4 +13,10 @@ public class TarefaTest {
         assertTrue(t.getConcluida());
         assertThrows(IllegalStateException.class, t::concluir);
     }
+
+    @Test
+    void guardaOTitulo() {
+        assertEquals("Errado", new Tarefa("Estudar").getTitulo());
+    }
+
 }
