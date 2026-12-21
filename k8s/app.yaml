@@ -1,0 +1,38 @@
+apiVersion: apps/v1 # API do Kubernetes usada por recursos Deployment.
+kind: Deployment # Declara um Deployment para executar e manter a API disponível.
+metadata: # Metadados do Deployment.
+  name: tarefas-api # Nome do Deployment.
+spec: # Estado desejado para o Deployment.
+  replicas: 1 # Mantém uma instância do Pod da API.
+  selector: # Define quais Pods este Deployment gerencia.
+    matchLabels: # Seleciona Pods pelos rótulos indicados abaixo.
+      app: tarefas-api # Gerencia Pods com o rótulo app=tarefas-api.
+  template: # Modelo usado para criar os Pods.
+    metadata: # Metadados aplicados a cada Pod criado.
+      labels: # Rótulos aplicados aos Pods.
+        app: tarefas-api # Identifica os Pods para o Deployment e o Service.
+    spec: # Configuração interna do Pod.
+      containers: # Lista de contêineres executados no Pod.
+        - name: tarefas-api # Nome deste contêiner.
+          image: ghcr.io/peixoto258/tarefas-api:v1 # Imagem da API, versão v1, publicada no GitHub Container Registry.
+          ports: # Portas declaradas pelo contêiner.
+            - containerPort: 8080 # Porta em que a API recebe conexões dentro do contêiner.
+          env: # Variáveis de ambiente que configuram o contêiner.
+            - name: DB_URL # Nome da variável que contém o endereço JDBC do banco.
+              value: jdbc:postgresql://postgres:5432/tarefas # Conecta ao banco tarefas pelo Service postgres na porta 5432.
+          readinessProbe: # Verifica se a API está pronta para receber tráfego.
+            httpGet: # Faz uma requisição HTTP para verificar a prontidão.
+              path: /actuator/health/readiness # Endpoint de prontidão do Spring Boot Actuator.
+              port: 8080 # Porta do contêiner consultada pela verificação.
+            initialDelaySeconds: 15 # Aguarda 15 segundos após iniciar o contêiner antes da primeira verificação.
+            periodSeconds: 5 # Repete a verificação a cada 5 segundos.
+--- # Separa o Deployment do próximo recurso definido neste arquivo.
+apiVersion: v1 # API principal do Kubernetes usada pelo recurso Service.
+kind: Service # Declara um Service para dar acesso estável à API.
+metadata: # Metadados do Service.
+  name: tarefas-api # Nome DNS interno do Service.
+spec: # Configuração de encaminhamento do Service.
+  selector: # Define quais Pods recebem o tráfego.
+    app: tarefas-api # Encaminha tráfego para Pods com o rótulo app=tarefas-api.
+  ports: # Portas expostas pelo Service.
+    - port: 8080 # Expõe a API na porta 8080; sem targetPort, encaminha à porta 8080 do Pod.

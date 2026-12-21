@@ -1,0 +1,40 @@
+apiVersion: apps/v1 # API do Kubernetes usada por recursos Deployment.
+kind: Deployment # Declara um Deployment para manter os Pods do banco em execução.
+metadata: # Metadados do Deployment.
+  name: postgres # Nome do Deployment.
+spec: # Estado desejado para o Deployment.
+  replicas: 1 # Mantém uma instância do Pod.
+  selector: # Define quais Pods este Deployment gerencia.
+    matchLabels: # Seleciona Pods pelos rótulos indicados abaixo.
+      app: postgres # Gerencia Pods com o rótulo app=postgres.
+  template: # Modelo usado para criar os Pods.
+    metadata: # Metadados aplicados a cada Pod criado.
+      labels: # Rótulos aplicados aos Pods.
+        app: postgres # Identifica os Pods do PostgreSQL para o seletor e o Service.
+    spec: # Configuração interna do Pod.
+      containers: # Lista de contêineres executados no Pod.
+        - name: postgres # Nome deste contêiner.
+          image: postgres:16-alpine # Imagem PostgreSQL 16 baseada no Alpine Linux.
+          ports: # Portas declaradas pelo contêiner.
+            - containerPort: 5432 # Porta padrão usada pelo PostgreSQL.
+          env: # Variáveis de ambiente que configuram o contêiner.
+            - name: POSTGRES_DB # Nome da variável para criar o banco inicial.
+              value: tarefas # Banco de dados inicial chamado tarefas.
+            - name: POSTGRES_USER # Nome da variável para criar o usuário inicial.
+              value: tarefas # Usuário inicial chamado tarefas.
+            - name: POSTGRES_PASSWORD # Nome da variável para definir a senha inicial.
+              value: tarefas # Senha inicial; em produção, prefira armazená-la em um Secret.
+          readinessProbe: # Verifica se o PostgreSQL está pronto para receber conexões.
+            exec: # Executa um comando dentro do contêiner para fazer a verificação.
+              command: ["pg_isready", "-U", "tarefas"] # Confirma que o PostgreSQL aceita conexões para o usuário tarefas.
+            periodSeconds: 3 # Executa a verificação a cada 3 segundos.
+--- # Separa o Deployment do próximo recurso definido neste arquivo.
+apiVersion: v1 # API principal do Kubernetes usada pelo recurso Service.
+kind: Service # Declara um Service para dar acesso estável ao banco.
+metadata: # Metadados do Service.
+  name: postgres # Nome DNS interno do Service: postgres.
+spec: # Configuração de encaminhamento do Service.
+  selector: # Define quais Pods recebem o tráfego.
+    app: postgres # Encaminha tráfego para Pods com o rótulo app=postgres.
+  ports: # Portas expostas pelo Service.
+    - port: 5432 # Expõe a porta 5432; sem targetPort, encaminha à porta 5432 do Pod.
