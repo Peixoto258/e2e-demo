@@ -52,22 +52,15 @@ jobs:
   # JOB 2: E2E no Kubernetes (só roda se o unit passar)
   # ------------------------------------------------------------
   e2e:
-    # Só inicia depois que o job unit terminar sem falhas.
     needs: unit
-    # Executa em uma máquina Ubuntu hospedada pelo GitHub.
     runs-on: ubuntu-latest
-    # Cancela o job se ele exceder 20 minutos.
-    timeout-minutes: 20
+    timeout-minutes: 25
     permissions:
-      # Permite apenas ler o código do repositório.
       contents: read
-      # Permite publicar pacotes/imagens no GitHub Container Registry.
       packages: write
     steps:
-      # Baixa o código-fonte do repositório para o runner.
       - uses: actions/checkout@v5
 
-      # Instala Java 21 e reutiliza o cache das dependências Maven.
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
@@ -75,14 +68,12 @@ jobs:
           cache: maven
 
       - name: Pegar o jar do job unit
-        # Recupera o artefato criado pelo job unit neste mesmo workflow.
         uses: actions/download-artifact@v4
         with:
           name: app-jar
           path: app/target
 
       - name: Login no ghcr.io
-        # Autentica no registro usando o usuário e o token temporário do workflow.
         uses: docker/login-action@v3
         with:
           registry: ghcr.io
@@ -90,33 +81,41 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Build e push da imagem (tag = commit)
-        # Constrói a imagem a partir de app/ e a envia ao GHCR com a tag SHA do commit.
         run: |
           docker build -t $IMAGE:${{ github.sha }} app
           docker push $IMAGE:${{ github.sha }}
 
-      - name: Criar cluster Kubernetes (kind)
-        # Instala um cluster Kubernetes descartável dentro do runner.
+      - name: Criar cluster Kubernetes (kind, 3 nodes)
+        id: kind
         uses: helm/kind-action@v1
         with:
           cluster_name: e2e
+          config: kind/cluster.yaml
 
-      - name: Deploy do Postgres
-        # Cria o banco no cluster e espera o deployment ficar disponível.
+      - name: Conferir os nodes
+        run: kubectl get nodes
+
+      - name: Criar ConfigMap e Secret
+        env:
+          DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
         run: |
           kubectl apply -f k8s/config.yaml
+          kubectl create secret generic tarefas-db \
+            --from-literal=DB_USER=tarefas \
+            --from-literal=DB_PASSWORD="$DB_PASSWORD"
+
+      - name: Deploy do Postgres
+        run: |
           kubectl apply -f k8s/postgres.yaml
           kubectl rollout status deployment/postgres --timeout=180s
 
       - name: Deploy da API (com a imagem deste commit)
-        # Substitui a imagem padrão pelo SHA deste commit e aguarda a API iniciar.
         run: |
-          sed "s|$IMAGE:.*|$IMAGE:${{ github.sha }}|" k8s/app.yaml | kubectl apply -f -
+          sed "s|image: $IMAGE:.*|image: $IMAGE:${{ github.sha }}|" k8s/app.yaml | kubectl apply -f -
           kubectl rollout status deployment/tarefas-api --timeout=300s
           kubectl get pods -o wide
 
       - name: Abrir túnel e esperar a API responder
-        # Encaminha o serviço para o runner e testa a health check até 60 segundos.
         run: |
           nohup kubectl port-forward svc/tarefas-api 8080:8080 > port-forward.log 2>&1 &
           for i in $(seq 1 30); do
@@ -126,14 +125,13 @@ jobs:
           echo "A API não respondeu"; cat port-forward.log; exit 1
 
       - name: Rodar testes E2E
-        # Executa os testes contra a API exposta localmente pelo port-forward.
         run: mvn -B -f e2e-tests/pom.xml test -DbaseUrl=http://localhost:8080
 
       - name: Diagnóstico (só em caso de falha)
-        # Executa apenas quando um passo anterior falhou.
-        if: failure()
+        if: failure() && steps.kind.outcome == 'success'
         run: |
-          kubectl get all
+          kubectl get nodes
+          kubectl get all -o wide
           kubectl describe pods
           echo "===== logs da API ====="
           kubectl logs deployment/tarefas-api --tail=200 || true
@@ -141,7 +139,6 @@ jobs:
           kubectl logs deployment/postgres --tail=50 || true
 
       - name: Publicar relatório dos testes
-        # Executa independentemente de sucesso ou falha para preservar os resultados.
         if: always()
         uses: actions/upload-artifact@v4
         with:
