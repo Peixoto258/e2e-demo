@@ -19,7 +19,7 @@ spec: # Estado desejado para o Deployment.
             - containerPort: 8080 # Porta em que a API recebe conexões dentro do contêiner.
           env: # Variáveis de ambiente que configuram o contêiner.
             - name: DB_URL # Nome da variável que contém o endereço JDBC do banco.
-              value: jdbc:postgresql://postgres:5432/tarefas # Conecta ao banco tarefas pelo Service postgres na porta 5432.
+              value: jdbc:postgresql://localhost:5432/tarefas # Conecta ao banco tarefas pelo Service postgres na porta 5432.
           readinessProbe: # Verifica se a API está pronta para receber tráfego.
             httpGet: # Faz uma requisição HTTP para verificar a prontidão.
               path: /actuator/health/readiness # Endpoint de prontidão do Spring Boot Actuator.
