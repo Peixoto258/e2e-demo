@@ -104,6 +104,7 @@ jobs:
       - name: Deploy do Postgres
         # Cria o banco no cluster e espera o deployment ficar disponível.
         run: |
+          kubectl apply -f k8s/config.yaml
           kubectl apply -f k8s/postgres.yaml
           kubectl rollout status deployment/postgres --timeout=180s
 

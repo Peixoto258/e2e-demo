@@ -1,0 +1,16 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: tarefas-config
+data:
+  DB_URL: jdbc:postgresql://postgres:5432/tarefas
+  POSTGRES_DB: tarefas
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: tarefas-db
+type: Opaque
+stringData:
+  DB_USER: tarefas
+  DB_PASSWORD: senha-do-estudo-123
