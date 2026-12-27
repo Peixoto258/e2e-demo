@@ -1,37 +1,148 @@
-# Define o nome que o GitHub Actions mostra para este workflow.
+# Nome exibido pelo GitHub Actions na lista de workflows.
 name: CI
-# Define os eventos que iniciam o workflow.
+
+# Eventos que podem iniciar uma execução deste workflow.
 on:
-  # Inicia o workflow quando há um push no repositório.
+  # Inicia em push de commits diretamente para a branch main.
   push:
-    # Executa para pushes feitos na branch chamada main.
     branches: [main]
-  # Inicia o workflow quando um pull request é aberto ou atualizado.
+  # Inicia ao abrir ou atualizar um pull request com destino à main.
   pull_request:
-    # Considera apenas pull requests cuja branch de destino é main.
     branches: [main]
-  # Também permite iniciar o workflow manualmente pela interface do GitHub.
+  # Permite iniciar o workflow manualmente pela interface do GitHub.
   workflow_dispatch:
 
-# Começa a definição dos trabalhos (jobs) deste workflow.
+# Variáveis disponíveis para todos os jobs e passos deste workflow.
+env:
+  # Repositório no GitHub Container Registry onde a imagem da API será publicada.
+  # O nome precisa estar em minúsculas, conforme exigido pelo GHCR.
+  IMAGE: ghcr.io/peixoto258/tarefas-api
+
+# Lista os trabalhos independentes que compõem o pipeline.
 jobs:
-  # Identificador do trabalho; "unit" é o nome usado internamente pelo workflow.
+  # ------------------------------------------------------------
+  # JOB 1: build + testes unitários
+  # ------------------------------------------------------------
   unit:
-    # Solicita ao GitHub Actions uma máquina com a versão mais recente do Ubuntu.
+    # Executa este job em uma máquina Ubuntu hospedada pelo GitHub.
     runs-on: ubuntu-latest
-    # Lista os passos que o trabalho executa, em ordem.
     steps:
-      # Usa a ação checkout, versão 5, para disponibilizar o código do repositório.
+      # Baixa o código-fonte do repositório para o runner.
       - uses: actions/checkout@v5
-      # Usa a ação setup-java, versão 5, para instalar e configurar Java.
+
+      # Instala Java 21 e reutiliza o cache das dependências Maven.
       - uses: actions/setup-java@v5
-        # "with" fornece opções à ação: Temurin é a distribuição Java escolhida.
-        # "java-version" seleciona Java 21; "cache" habilita cache das dependências Maven.
-        with: { distribution: temurin, java-version: '21', cache: maven }
-      # Executa Maven em modo não interativo (-B), usando app/pom.xml como POM (-f),
-      # e solicita a fase verify, que compila e executa as verificações configuradas.
-      - run: mvn -B -f app/pom.xml verify
-      # Usa a ação upload-artifact, versão 4, para guardar um arquivo produzido pelo job.
-      - uses: actions/upload-artifact@v4
-        # "name" define o nome do artefato; "path" indica o JAR que será enviado.
-        with: { name: app-jar, path: app/target/app.jar }
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      - name: Build + testes unitários
+        # -B usa modo não interativo, -f informa o POM e verify executa build e testes.
+        run: mvn -B -f app/pom.xml verify
+
+      - name: Guardar o jar para o job e2e
+        # Disponibiliza o JAR como artefato dentro da execução do workflow.
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-jar
+          path: app/target/app.jar
+
+  # ------------------------------------------------------------
+  # JOB 2: E2E no Kubernetes (só roda se o unit passar)
+  # ------------------------------------------------------------
+  e2e:
+    # Só inicia depois que o job unit terminar sem falhas.
+    needs: unit
+    # Executa em uma máquina Ubuntu hospedada pelo GitHub.
+    runs-on: ubuntu-latest
+    # Cancela o job se ele exceder 20 minutos.
+    timeout-minutes: 20
+    permissions:
+      # Permite apenas ler o código do repositório.
+      contents: read
+      # Permite publicar pacotes/imagens no GitHub Container Registry.
+      packages: write
+    steps:
+      # Baixa o código-fonte do repositório para o runner.
+      - uses: actions/checkout@v5
+
+      # Instala Java 21 e reutiliza o cache das dependências Maven.
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      - name: Pegar o jar do job unit
+        # Recupera o artefato criado pelo job unit neste mesmo workflow.
+        uses: actions/download-artifact@v4
+        with:
+          name: app-jar
+          path: app/target
+
+      - name: Login no ghcr.io
+        # Autentica no registro usando o usuário e o token temporário do workflow.
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build e push da imagem (tag = commit)
+        # Constrói a imagem a partir de app/ e a envia ao GHCR com a tag SHA do commit.
+        run: |
+          docker build -t $IMAGE:${{ github.sha }} app
+          docker push $IMAGE:${{ github.sha }}
+
+      - name: Criar cluster Kubernetes (kind)
+        # Instala um cluster Kubernetes descartável dentro do runner.
+        uses: helm/kind-action@v1
+        with:
+          cluster_name: e2e
+
+      - name: Deploy do Postgres
+        # Cria o banco no cluster e espera o deployment ficar disponível.
+        run: |
+          kubectl apply -f k8s/postgres.yaml
+          kubectl rollout status deployment/postgres --timeout=180s
+
+      - name: Deploy da API (com a imagem deste commit)
+        # Substitui a imagem padrão pelo SHA deste commit e aguarda a API iniciar.
+        run: |
+          sed "s|$IMAGE:v1|$IMAGE:${{ github.sha }}|" k8s/app.yaml | kubectl apply -f -
+          kubectl rollout status deployment/tarefas-api --timeout=300s
+          kubectl get pods -o wide
+
+      - name: Abrir túnel e esperar a API responder
+        # Encaminha o serviço para o runner e testa a health check até 60 segundos.
+        run: |
+          nohup kubectl port-forward svc/tarefas-api 8080:8080 > port-forward.log 2>&1 &
+          for i in $(seq 1 30); do
+            curl -sf http://localhost:8080/actuator/health/readiness && exit 0
+            sleep 2
+          done
+          echo "A API não respondeu"; cat port-forward.log; exit 1
+
+      - name: Rodar testes E2E
+        # Executa os testes contra a API exposta localmente pelo port-forward.
+        run: mvn -B -f e2e-tests/pom.xml test -DbaseUrl=http://localhost:8080
+
+      - name: Diagnóstico (só em caso de falha)
+        # Executa apenas quando um passo anterior falhou.
+        if: failure()
+        run: |
+          kubectl get all
+          kubectl describe pods
+          echo "===== logs da API ====="
+          kubectl logs deployment/tarefas-api --tail=200 || true
+          echo "===== logs do Postgres ====="
+          kubectl logs deployment/postgres --tail=50 || true
+
+      - name: Publicar relatório dos testes
+        # Executa independentemente de sucesso ou falha para preservar os resultados.
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: relatorio-e2e
+          path: e2e-tests/target/surefire-reports
