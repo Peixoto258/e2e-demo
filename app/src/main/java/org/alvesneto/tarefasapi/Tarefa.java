@@ -47,7 +47,6 @@ public class Tarefa {
     }
 
     public void concluir() {
-        if (concluida) throw new IllegalStateException("Tarefa já está concluída");
         this.concluida = true;
     }
 }
