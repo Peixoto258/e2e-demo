@@ -26,7 +26,7 @@ public class TarefaController {
         Tarefa t = repo.save(new Tarefa(body.titulo()));
         var uri = ServletUriComponentsBuilder.fromCurrentRequest()
                 .path("/{id}").buildAndExpand(t.getId()).toUri();
-        return ResponseEntity.created(uri).body(t); // 201
+        return ResponseEntity.ok(t); // 201
     }
 
     @GetMapping("/{id}")
