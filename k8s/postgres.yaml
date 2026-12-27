@@ -17,7 +17,7 @@ spec: # Estado desejado para o Deployment.
           image: postgres:16-alpine # Imagem PostgreSQL 16 baseada no Alpine Linux.
           ports: # Portas declaradas pelo contêiner.
             - containerPort: 5432 # Porta padrão usada pelo PostgreSQL.
-          env:
+          env: # Variáveis de ambiente, lidas do ConfigMap e do Secret.
             - name: POSTGRES_DB
               valueFrom:
                 configMapKeyRef:
@@ -37,6 +37,12 @@ spec: # Estado desejado para o Deployment.
             exec: # Executa um comando dentro do contêiner para fazer a verificação.
               command: ["pg_isready", "-U", "tarefas"] # Confirma que o PostgreSQL aceita conexões para o usuário tarefas.
             periodSeconds: 3 # Executa a verificação a cada 3 segundos.
+          resources: # CPU e memória do contêiner.
+            requests: # Mínimo reservado; usado pelo Scheduler para escolher o node.
+              cpu: 100m # Um décimo de núcleo.
+              memory: 128Mi # 128 mebibytes.
+            limits: # Máximo permitido.
+              memory: 256Mi # Acima disso, o contêiner é morto (OOMKilled).
 --- # Separa o Deployment do próximo recurso definido neste arquivo.
 apiVersion: v1 # API principal do Kubernetes usada pelo recurso Service.
 kind: Service # Declara um Service para dar acesso estável ao banco.
