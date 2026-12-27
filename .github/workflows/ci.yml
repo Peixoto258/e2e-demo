@@ -110,7 +110,7 @@ jobs:
       - name: Deploy da API (com a imagem deste commit)
         # Substitui a imagem padrão pelo SHA deste commit e aguarda a API iniciar.
         run: |
-          sed "s|$IMAGE:v1|$IMAGE:${{ github.sha }}|" k8s/app.yaml | kubectl apply -f -
+          sed "s|$IMAGE:.*|$IMAGE:${{ github.sha }}|" k8s/app.yaml | kubectl apply -f -
           kubectl rollout status deployment/tarefas-api --timeout=300s
           kubectl get pods -o wide
 
