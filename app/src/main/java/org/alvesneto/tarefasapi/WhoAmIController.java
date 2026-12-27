@@ -10,6 +10,8 @@ public class WhoAmIController {
 
     @GetMapping("/whoami")
     public Map<String, String> whoami() {
-        return Map.of("pod", System.getenv().getOrDefault("HOSTNAME", "local"));
+        return Map.of(
+                "pod", System.getenv().getOrDefault("HOSTNAME", "local"),
+                "versao", "v3");
     }
 }

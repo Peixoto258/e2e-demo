@@ -4,6 +4,11 @@ metadata: # Metadados do Deployment.
   name: tarefas-api # Nome do Deployment.
 spec: # Estado desejado para o Deployment.
   replicas: 3 # Mantém 3 instâncias do Pod da API.
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
   selector: # Define quais Pods este Deployment gerencia.
     matchLabels: # Seleciona Pods pelos rótulos indicados abaixo.
       app: tarefas-api # Gerencia Pods com o rótulo app=tarefas-api.
@@ -14,7 +19,7 @@ spec: # Estado desejado para o Deployment.
     spec: # Configuração interna do Pod.
       containers: # Lista de contêineres executados no Pod.
         - name: tarefas-api # Nome deste contêiner.
-          image: ghcr.io/peixoto258/tarefas-api:v2 # Imagem da API, versão v2, publicada no GitHub Container Registry.
+          image: ghcr.io/peixoto258/tarefas-api:v3 # Imagem da API, versão v2, publicada no GitHub Container Registry.
           ports: # Portas declaradas pelo contêiner.
             - containerPort: 8080 # Porta em que a API recebe conexões dentro do contêiner.
           envFrom:
