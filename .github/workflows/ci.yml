@@ -107,7 +107,7 @@ jobs:
       - name: Deploy do Postgres
         run: |
           kubectl apply -f k8s/base/postgres.yaml
-          kubectl rollout status deployment/postgres --timeout=180s
+          kubectl rollout status statefulset/postgres --timeout=180s
 
       - name: Deploy da API (com a imagem deste commit)
         run: |
@@ -136,7 +136,7 @@ jobs:
           echo "===== logs da API ====="
           kubectl logs deployment/tarefas-api --tail=200 || true
           echo "===== logs do Postgres ====="
-          kubectl logs deployment/postgres --tail=50 || true
+          kubectl logs statefulset/postgres --tail=50 || true
 
       - name: Publicar relatório dos testes
         if: always()
