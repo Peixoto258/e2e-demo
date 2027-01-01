@@ -1,0 +1,16 @@
+spring:
+  application:
+    name: resumo-api
+
+server:
+  port: 8081
+
+tarefas:
+  url: ${TAREFAS_URL:http://localhost:8080}
+  timeout: 2s
+
+management:
+  endpoint:
+    health:
+      probes:
+        enabled: true

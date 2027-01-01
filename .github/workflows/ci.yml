@@ -18,10 +18,10 @@ env:
   # O nome precisa estar em minúsculas, conforme exigido pelo GHCR.
   IMAGE: ghcr.io/peixoto258/tarefas-api
 
-# Lista os trabalhos independentes que compõem o pipeline.
+# Lista os trabalhos que compõem o pipeline.
 jobs:
   # ------------------------------------------------------------
-  # JOB 1: build + testes unitários
+  # JOB 1: tarefas-api — build, testes unitários e de integração
   # ------------------------------------------------------------
   unit:
     # Executa este job em uma máquina Ubuntu hospedada pelo GitHub.
@@ -37,8 +37,8 @@ jobs:
           java-version: '21'
           cache: maven
 
-      - name: Build + testes unitários
-        # -B usa modo não interativo, -f informa o POM e verify executa build e testes.
+      - name: Build + testes unitários e de integração (Testcontainers)
+        # -B usa modo não interativo, -f informa o POM e verify roda Surefire e Failsafe.
         run: mvn -B -f app/pom.xml verify
 
       - name: Guardar o jar para o job e2e
@@ -49,10 +49,25 @@ jobs:
           path: app/target/app.jar
 
   # ------------------------------------------------------------
-  # JOB 2: E2E no Kubernetes (só roda se o unit passar)
+  # JOB 2: resumo-api — build, testes unitários e com WireMock
+  # Roda em paralelo com o unit, porque não depende dele.
   # ------------------------------------------------------------
+  resumo:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      - name: Build + testes da resumo-api (unitários e WireMock)
+        run: mvn -B -f resumo-api/pom.xml verify
+
   # ------------------------------------------------------------
-  # JOB 2: E2E no Kubernetes (só roda se o unit passar)
+  # JOB 3: E2E no Kubernetes (só roda se o unit passar)
   # ------------------------------------------------------------
   e2e:
     needs: unit
@@ -64,7 +79,7 @@ jobs:
     env:
       NS: tarefas-staging                       # namespace do overlay de staging
       HOST: staging.tarefas.local               # host do Ingress de staging
-      TRAEFIK_VERSION: 43.4.0       # versão do chart, igual à local
+      TRAEFIK_VERSION: 43.3.0       # versão do chart, igual à local
     steps:
       - uses: actions/checkout@v5
 
@@ -99,8 +114,10 @@ jobs:
           cluster_name: e2e
           config: kind/cluster.yaml
 
-      - name: Conferir os nodes
-        run: kubectl get nodes
+      - name: Conferir os nodes e as portas
+        run: |
+          kubectl get nodes
+          docker ps --format "table {{.Names}}\t{{.Ports}}"
 
       - name: Instalar o Helm
         uses: azure/setup-helm@v4
