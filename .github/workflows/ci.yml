@@ -51,6 +51,9 @@ jobs:
   # ------------------------------------------------------------
   # JOB 2: E2E no Kubernetes (só roda se o unit passar)
   # ------------------------------------------------------------
+  # ------------------------------------------------------------
+  # JOB 2: E2E no Kubernetes (só roda se o unit passar)
+  # ------------------------------------------------------------
   e2e:
     needs: unit
     runs-on: ubuntu-latest
@@ -58,6 +61,10 @@ jobs:
     permissions:
       contents: read
       packages: write
+    env:
+      NS: tarefas-staging                       # namespace do overlay de staging
+      HOST: staging.tarefas.local               # host do Ingress de staging
+      TRAEFIK_VERSION: 43.4.0       # versão do chart, igual à local
     steps:
       - uses: actions/checkout@v5
 
@@ -85,7 +92,7 @@ jobs:
           docker build -t $IMAGE:${{ github.sha }} app
           docker push $IMAGE:${{ github.sha }}
 
-      - name: Criar cluster Kubernetes (kind, 3 nodes)
+      - name: Criar cluster Kubernetes (kind, 3 nodes, porta 80 mapeada)
         id: kind
         uses: helm/kind-action@v1
         with:
@@ -95,48 +102,70 @@ jobs:
       - name: Conferir os nodes
         run: kubectl get nodes
 
-      - name: Criar ConfigMap e Secret
+      - name: Instalar o Helm
+        uses: azure/setup-helm@v4
+
+      - name: Instalar o Traefik (ingress controller)
+        run: |
+          helm repo add traefik https://traefik.github.io/charts
+          helm repo update
+          helm install traefik traefik/traefik \
+            --version $TRAEFIK_VERSION \
+            --namespace traefik --create-namespace \
+            --set service.spec.type=NodePort \
+            --set ports.web.nodePort=30080 \
+            --wait --timeout 5m
+          kubectl get ingressclass
+
+      - name: Criar namespace e Secret
         env:
           DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
         run: |
-          kubectl apply -f k8s/base/config.yaml
-          kubectl create secret generic tarefas-db \
+          kubectl create namespace $NS
+          kubectl create secret generic tarefas-db -n $NS \
             --from-literal=DB_USER=tarefas \
             --from-literal=DB_PASSWORD="$DB_PASSWORD"
 
-      - name: Deploy do Postgres
+      - name: Apontar o overlay para a imagem deste commit
         run: |
-          kubectl apply -f k8s/base/postgres.yaml
-          kubectl rollout status statefulset/postgres --timeout=180s
+          sed -i "s|newTag: .*|newTag: ${{ github.sha }}|" k8s/overlays/staging/kustomization.yaml
+          grep -n "newTag" k8s/overlays/staging/kustomization.yaml
 
-      - name: Deploy da API (com a imagem deste commit)
+      - name: Deploy do ambiente de staging (Kustomize)
         run: |
-          sed "s|image: $IMAGE:.*|image: $IMAGE:${{ github.sha }}|" k8s/base/app.yaml | kubectl apply -f -
-          kubectl rollout status deployment/tarefas-api --timeout=300s
-          kubectl get pods -o wide
+          kubectl apply -k k8s/overlays/staging
+          kubectl rollout status statefulset/postgres -n $NS --timeout=180s
+          kubectl rollout status deployment/tarefas-api -n $NS --timeout=300s
+          kubectl get pods -n $NS -o wide
+          kubectl get ingress -n $NS
 
-      - name: Abrir túnel e esperar a API responder
+      - name: Resolver o host e esperar a API responder pelo Ingress
         run: |
-          nohup kubectl port-forward svc/tarefas-api 8080:8080 > port-forward.log 2>&1 &
+          echo "127.0.0.1 $HOST" | sudo tee -a /etc/hosts
           for i in $(seq 1 30); do
-            curl -sf http://localhost:8080/actuator/health/readiness && exit 0
+            curl -sf http://$HOST/actuator/health/readiness && exit 0
             sleep 2
           done
-          echo "A API não respondeu"; cat port-forward.log; exit 1
+          echo "A API não respondeu pelo Ingress"
+          curl -v http://$HOST/actuator/health/readiness || true
+          exit 1
 
-      - name: Rodar testes E2E
-        run: mvn -B -f e2e-tests/pom.xml test -DbaseUrl=http://localhost:8080
+      - name: Rodar testes E2E (pelo Ingress)
+        run: mvn -B -f e2e-tests/pom.xml test -DbaseUrl=http://$HOST:80
 
       - name: Diagnóstico (só em caso de falha)
         if: failure() && steps.kind.outcome == 'success'
         run: |
           kubectl get nodes
-          kubectl get all -o wide
-          kubectl describe pods
+          kubectl get all,ingress,pvc -n $NS -o wide
+          kubectl describe pods -n $NS
           echo "===== logs da API ====="
-          kubectl logs deployment/tarefas-api --tail=200 || true
+          kubectl logs deployment/tarefas-api -n $NS --tail=200 || true
           echo "===== logs do Postgres ====="
-          kubectl logs statefulset/postgres --tail=50 || true
+          kubectl logs statefulset/postgres -n $NS --tail=50 || true
+          echo "===== Traefik ====="
+          kubectl get all -n traefik
+          kubectl logs deployment/traefik -n traefik --tail=50 || true
 
       - name: Publicar relatório dos testes
         if: always()
