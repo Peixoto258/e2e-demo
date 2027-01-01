@@ -8,6 +8,8 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
+import java.util.List;
+
 @RestController
 @RequestMapping("/tarefas")
 public class TarefaController {
@@ -45,5 +47,10 @@ public class TarefaController {
             throw new ResponseStatusException(HttpStatus.CONFLICT);
         }
         return repo.save(t);
+    }
+
+    @GetMapping
+    public List<Tarefa> listar() {
+        return repo.findAll();
     }
 }

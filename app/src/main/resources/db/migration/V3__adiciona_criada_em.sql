@@ -1,0 +1,1 @@
+ALTER TABLE tarefa ADD COLUMN criada_em TIMESTAMP;

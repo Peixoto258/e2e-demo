@@ -3,6 +3,8 @@ package org.alvesneto.tarefasapi;
 import jakarta.persistence.*;
 import jakarta.validation.constraints.NotBlank;
 
+import java.time.LocalDateTime;
+
 @Entity
 public class Tarefa {
     @Id
@@ -15,8 +17,12 @@ public class Tarefa {
     @Column
     private boolean concluida;
 
+    @Column
+    private LocalDateTime criadaEm;
+
     public Tarefa(@NotBlank String titulo) {
         this.titulo = titulo;
+        this.criadaEm = LocalDateTime.now();
     }
 
     public Tarefa() {
@@ -49,5 +55,13 @@ public class Tarefa {
     public void concluir() {
         if (concluida) throw new IllegalStateException("Tarefa já está concluída");
         this.concluida = true;
+    }
+
+    public LocalDateTime getCriadaEm() {
+        return criadaEm;
+    }
+
+    public void setCriadaEm(LocalDateTime criadaEm) {
+        this.criadaEm = criadaEm;
     }
 }

@@ -1,0 +1,1 @@
+CREATE INDEX idx_tarefa_concluida ON tarefa (concluida);
