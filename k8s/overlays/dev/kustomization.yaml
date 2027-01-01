@@ -1,0 +1,27 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: tarefas-dev            # todos os objetos vão para este namespace
+resources:
+  - namespace.yaml
+  - ../../base                    # parte da base
+images:
+  - name: ghcr.io/peixoto258/tarefas-api
+    newTag: v4                    # qual tag usar neste ambiente
+replicas:
+  - name: tarefas-api
+    count: 1                      # dev economiza recursos
+patches:
+  - target:                       # troca o host do Ingress
+      kind: Ingress
+      name: tarefas
+    patch: |-
+      - op: replace
+        path: /spec/rules/0/host
+        value: dev.tarefas.local
+  - patch: |-                     # acrescenta uma chave ao ConfigMap
+      apiVersion: v1
+      kind: ConfigMap
+      metadata:
+        name: tarefas-config
+      data:
+        LOGGING_LEVEL_ORG_SPRINGFRAMEWORK_WEB: DEBUG

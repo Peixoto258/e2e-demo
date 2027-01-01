@@ -19,7 +19,7 @@ spec: # Estado desejado para o Deployment.
     spec: # Configuração interna do Pod.
       containers: # Lista de contêineres executados no Pod.
         - name: tarefas-api # Nome deste contêiner.
-          image: ghcr.io/peixoto258/tarefas-api:v3 # Imagem da API, versão v2, publicada no GitHub Container Registry.
+          image: ghcr.io/peixoto258/tarefas-api:v4 # Imagem da API, versão v2, publicada no GitHub Container Registry.
           ports: # Portas declaradas pelo contêiner.
             - containerPort: 8080 # Porta em que a API recebe conexões dentro do contêiner.
           envFrom:

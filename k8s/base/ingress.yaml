@@ -1,0 +1,17 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: tarefas
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: tarefas.local
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: tarefas-api
+                port:
+                  number: 8080

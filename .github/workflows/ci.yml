@@ -99,19 +99,19 @@ jobs:
         env:
           DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
         run: |
-          kubectl apply -f k8s/config.yaml
+          kubectl apply -f k8s/base/config.yaml
           kubectl create secret generic tarefas-db \
             --from-literal=DB_USER=tarefas \
             --from-literal=DB_PASSWORD="$DB_PASSWORD"
 
       - name: Deploy do Postgres
         run: |
-          kubectl apply -f k8s/postgres.yaml
+          kubectl apply -f k8s/base/postgres.yaml
           kubectl rollout status deployment/postgres --timeout=180s
 
       - name: Deploy da API (com a imagem deste commit)
         run: |
-          sed "s|image: $IMAGE:.*|image: $IMAGE:${{ github.sha }}|" k8s/app.yaml | kubectl apply -f -
+          sed "s|image: $IMAGE:.*|image: $IMAGE:${{ github.sha }}|" k8s/base/app.yaml | kubectl apply -f -
           kubectl rollout status deployment/tarefas-api --timeout=300s
           kubectl get pods -o wide
 
